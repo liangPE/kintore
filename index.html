@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="筋トレ">
+<meta name="theme-color" content="#111111">
+<title>筋トレ記録</title>
+<style>
+:root{--bg:#111;--card:#1c1c1e;--line:#2c2c2e;--tx:#f2f2f7;--sub:#8e8e93;--ac:#ff9f0a;--ok:#30d158;--ng:#ff453a;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,"Hiragino Sans",sans-serif;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--bg);padding:calc(8px + env(safe-area-inset-top)) 14px 8px;z-index:5;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+header h1{font-size:18px;margin:0;flex:1}
+main{padding:12px 14px}
+.card{background:var(--card);border-radius:12px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center}
+.sub{color:var(--sub);font-size:13px}
+button{font:inherit;color:var(--tx);background:#2c2c2e;border:0;border-radius:10px;padding:10px 14px}
+button.pri{background:var(--ac);color:#000;font-weight:700}
+button.sm{padding:6px 10px;font-size:14px}
+button.del{background:transparent;color:var(--ng);padding:4px 8px}
+input,select,textarea{font:inherit;color:var(--tx);background:#2c2c2e;border:1px solid var(--line);border-radius:10px;padding:9px;width:100%}
+input[type=checkbox]{width:22px;height:22px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chip{white-space:nowrap;padding:7px 12px;border-radius:999px;background:#2c2c2e;font-size:14px}
+.chip.on{background:var(--ac);color:#000;font-weight:700}
+.exlist{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 12px}
+.exbtn{text-align:left;padding:10px;font-size:14px;min-height:52px}
+.exbtn .sub{display:block;font-size:11px}
+.exbtn.done{outline:2px solid var(--ok)}
+.stepper{display:flex;align-items:center;gap:4px}
+.stepper button{padding:10px 0;width:44px;font-size:18px}
+.stepper input{text-align:center;font-size:20px;font-weight:700;padding:8px 2px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--sub);font-weight:400}
+nav{position:fixed;bottom:0;left:0;right:0;background:#1c1c1ef2;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;background:none;border-radius:0;padding:12px 0;color:var(--sub);font-size:13px}
+nav button.on{color:var(--ac);font-weight:700}
+.timer{position:fixed;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));background:var(--ac);color:#000;border-radius:999px;padding:10px 16px;font-weight:800;font-size:20px;display:none;z-index:7}
+.pr{color:var(--ac);font-weight:700;font-size:12px}
+h2{font-size:16px;margin:0 0 8px}
+.warn{background:#3a2a00;color:#ffd60a;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:12px}
+canvas{width:100%;height:220px;display:block}
+details summary{cursor:pointer;list-style:none}
+details summary::-webkit-details-marker{display:none}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header><h1 id="title">記録</h1><input type="date" id="date" style="width:auto"></header>
+<main id="main"></main>
+<div class="timer" id="timer" onclick="stopTimer()"></div>
+<nav>
+ <button data-tab="log" class="on">記録</button>
+ <button data-tab="hist">履歴</button>
+ <button data-tab="stats">分析</button>
+ <button data-tab="body">体重</button>
+ <button data-tab="set">設定</button>
+</nav>
+<script>
+"use strict";
+const KEY="kintore_v1";
+const PARTS=["胸・肩","背中","脚","腕","腹","有酸素","その他"];
+const DEFAULT_EX=[
+ ["チンニング（加重）","背中",1],["パラレルグリップチンニング","背中",1],["ダイバージング・ローロー","背中",0],
+ ["ルーマニアンデッドリフト","背中",0],["ベントオーバーロー","背中",0],["ラットプルダウン","背中",0],
+ ["ベンチプレス","胸・肩",0],["インクラインダンベルプレス","胸・肩",0],["ダンベルフライ","胸・肩",0],
+ ["ショルダープレス","胸・肩",0],["サイドレイズ","胸・肩",0],["リアレイズ","胸・肩",0],
+ ["レッグプレス","脚",0],["ブルガリアンスクワット","脚",0],["レッグカール","脚",0],["レッグエクステンション","脚",0],
+ ["アームカール","腕",0],["トライセプスプレスダウン","腕",0],
+ ["アブローラー","腹",1],["ハンギングレッグレイズ","腹",1],["ランニング","有酸素",0]
+];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let D;
+function load(){
+ try{D=JSON.parse(localStorage.getItem(KEY))}catch(e){D=null}
+ if(!D){D={version:1,exercises:DEFAULT_EX.map(([n,p,b])=>({id:uid(),name:n,part:p,bw:!!b})),sets:[],body:[],lastBackup:null}}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert("保存に失敗しました。書き出しでバックアップしてください。")}}
+load();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+const S={tab:"log",part:"背中",exId:null,date:today(),statEx:null,kg:0,reps:10,assist:false};
+const $date=document.getElementById("date");$date.value=S.date;
+$date.onchange=()=>{S.date=$date.value||today();render()};
+
+const ex=id=>D.exercises.find(e=>e.id===id);
+const bwOn=date=>{const b=D.body.filter(x=>x.weight&&x.date<=date).sort((a,b)=>a.date<b.date?1:-1)[0];return b?+b.weight:null};
+const load_=(s)=>{const e=ex(s.exId);if(e&&e.bw){const bw=bwOn(s.date);return (bw||0)+(+s.kg)}return +s.kg};
+const e1rm=(w,r)=>r<=0?0:(r===1?w:w*(1+r/30)); // Epley
+const f1=n=>Math.round(n*10)/10;
+function setsOf(exId,date){return D.sets.filter(s=>s.exId===exId&&s.date===date).sort((a,b)=>a.ts-b.ts)}
+function prevDate(exId,date){const ds=[...new Set(D.sets.filter(s=>s.exId===exId&&s.date<date).map(s=>s.date))].sort();return ds.pop()||null}
+function bestE1(exId,beforeDate){let m=0;for(const s of D.sets)if(s.exId===exId&&s.date<beforeDate&&!s.assist)m=Math.max(m,e1rm(load_(s),+s.reps));return m}
+function fmtSet(s){const e=ex(s.exId);const kg=e&&e.bw?(+s.kg?`+${f1(s.kg)}kg`:"自重"):`${f1(s.kg)}kg`;return `${kg} × ${s.reps}${s.assist?" (補助)":""}${s.note?" "+esc(s.note):""}`}
+
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));render();scrollTo(0,0)});
+
+function backupWarn(){
+ if(!D.sets.length)return "";
+ const days=D.lastBackup?Math.floor((Date.now()-D.lastBackup)/864e5):null;
+ if(days===null||days>=7)return `<div class="warn">${days===null?"まだ一度も書き出していません":days+"日間書き出していません"}。設定 → 書き出しでDropboxに保存してください。</div>`;
+ return "";
+}
+
+function render(){
+ const titles={log:"記録",hist:"履歴",stats:"分析",body:"体重・ウエスト",set:"設定"};
+ document.getElementById("title").textContent=titles[S.tab];
+ $date.classList.toggle("hide",!(S.tab==="log"||S.tab==="body"));
+ const m=document.getElementById("main");
+ m.innerHTML=({log:vLog,hist:vHist,stats:vStats,body:vBody,set:vSet})[S.tab]();
+ if(S.tab==="stats")drawChart();
+}
+
+/* ---------- 記録 ---------- */
+function vLog(){
+ let h=backupWarn();
+ h+=`<div class="chips">${PARTS.map(p=>`<span class="chip ${p===S.part?"on":""}" onclick="S.part='${p}';S.exId=null;render()">${p}</span>`).join("")}</div>`;
+ const list=D.exercises.filter(e=>e.part===S.part);
+ h+=`<div class="exlist">${list.map(e=>{const n=setsOf(e.id,S.date).length;const pd=prevDate(e.id,S.date);
+  return `<button class="exbtn ${n?"done":""}" onclick="pickEx('${e.id}')" ${e.id===S.exId?'style="background:#3a3a3c"':""}>${esc(e.name)}<span class="sub">${n?n+"セット済":pd?"前回 "+pd.slice(5):"未実施"}</span></button>`}).join("")}</div>`;
+ if(!list.length)h+=`<p class="sub">この部位に種目がありません。設定から追加できます。</p>`;
+ if(S.exId&&ex(S.exId))h+=vExPanel();
+ const done=[...new Set(D.sets.filter(s=>s.date===S.date).map(s=>s.exId))];
+ if(done.length){
+  h+=`<div class="card"><h2>${S.date} のまとめ</h2>`;
+  let tot=0;
+  for(const id of done){const ss=setsOf(id,S.date);const v=ss.reduce((a,s)=>a+load_(s)*s.reps,0);tot+=v;
+   h+=`<div class="row" style="justify-content:space-between"><span>${esc(ex(id)?.name||"?")}</span><span class="sub">${ss.length}set / ${Math.round(v).toLocaleString()}kg</span></div>`}
+  h+=`<div class="sub" style="margin-top:6px">総ボリューム ${Math.round(tot).toLocaleString()} kg</div></div>`;
+ }
+ return h;
+}
+function pickEx(id){
+ S.exId=id;
+ const cur=setsOf(id,S.date);const pd=prevDate(id,S.date);
+ const ref=cur.length?cur[cur.length-1]:(pd?setsOf(id,pd)[0]:null);
+ if(ref){S.kg=+ref.kg;S.reps=+ref.reps}else{S.kg=ex(id).bw?0:20;S.reps=10}
+ S.assist=false;render();
+ setTimeout(()=>document.getElementById("panel")?.scrollIntoView({behavior:"smooth",block:"start"}),50);
+}
+function vExPanel(){
+ const e=ex(S.exId);const cur=setsOf(e.id,S.date);const pd=prevDate(e.id,S.date);const prev=pd?setsOf(e.id,pd):[];
+ const best=bestE1(e.id,S.date);
+ let h=`<div class="card" id="panel"><h2>${esc(e.name)}</h2>`;
+ if(prev.length)h+=`<div class="sub">前回 ${pd}：${prev.map(fmtSet).join(" / ")}</div>`;
+ if(best)h+=`<div class="sub">過去の推定1RM最高 ${f1(best)}kg${e.bw?"（体重込み）":""}</div>`;
+ h+=`<table style="margin:8px 0">${cur.map((s,i)=>{const isPr=!s.assist&&e1rm(load_(s),+s.reps)>best&&best>0;
+  return `<tr><td>${i+1}</td><td>${fmtSet(s)} ${isPr?'<span class="pr">PR</span>':""}</td><td class="sub">1RM ${f1(e1rm(load_(s),+s.reps))}</td><td><button class="del" onclick="delSet('${s.id}')">✕</button></td></tr>`}).join("")}</table>`;
+ h+=`<div class="row"><div style="flex:1"><div class="sub">${e.bw?"加重 kg":"重量 kg"}</div><div class="stepper"><button onclick="stepKg(-2.5)">−</button><input id="kg" type="number" inputmode="decimal" step="0.5" value="${S.kg}" onchange="S.kg=+this.value"><button onclick="stepKg(2.5)">＋</button></div></div>
+  <div style="flex:1"><div class="sub">回数</div><div class="stepper"><button onclick="stepR(-1)">−</button><input id="reps" type="number" inputmode="numeric" value="${S.reps}" onchange="S.reps=+this.value"><button onclick="stepR(1)">＋</button></div></div></div>`;
+ h+=`<div class="row" style="margin-top:8px"><label class="row" style="gap:6px"><input type="checkbox" id="assist" ${S.assist?"checked":""} onchange="S.assist=this.checked">補助あり</label><input id="note" placeholder="メモ（任意）" style="flex:1"></div>`;
+ h+=`<div class="row" style="margin-top:10px"><button class="pri" style="flex:1;padding:14px" onclick="addSet()">セットを記録</button></div>`;
+ h+=`<div class="row" style="margin-top:8px;gap:6px"><span class="sub">休憩</span>${[60,90,120,180].map(t=>`<button class="sm" onclick="startTimer(${t})">${t}s</button>`).join("")}</div>`;
+ return h+`</div>`;
+}
+function stepKg(d){S.kg=Math.max(0,f1((+document.getElementById("kg").value||0)+d));document.getElementById("kg").value=S.kg}
+function stepR(d){S.reps=Math.max(0,(+document.getElementById("reps").value||0)+d);document.getElementById("reps").value=S.reps}
+function addSet(){
+ S.kg=+document.getElementById("kg").value||0;S.reps=+document.getElementById("reps").value||0;
+ if(S.reps<=0){alert("回数を入れてください");return}
+ D.sets.push({id:uid(),date:S.date,exId:S.exId,kg:S.kg,reps:S.reps,assist:S.assist,note:document.getElementById("note").value.trim(),ts:Date.now()});
+ save();render();if(localStorage.getItem("autoRest"))startTimer(+localStorage.getItem("autoRest"));
+}
+function delSet(id){if(confirm("このセットを削除しますか？")){D.sets=D.sets.filter(s=>s.id!==id);save();render()}}
+
+/* ---------- タイマー ---------- */
+let tEnd=0,tInt=null;
+function startTimer(sec){tEnd=Date.now()+sec*1000;clearInterval(tInt);tick();tInt=setInterval(tick,250)}
+function tick(){const el=document.getElementById("timer");const r=Math.ceil((tEnd-Date.now())/1000);
+ if(r<=0){el.textContent="休憩終了";el.style.background="var(--ok)";clearInterval(tInt);if(navigator.vibrate)navigator.vibrate([300,150,300]);setTimeout(stopTimer,4000);return}
+ el.style.display="block";el.style.background="var(--ac)";el.textContent=`${Math.floor(r/60)}:${String(r%60).padStart(2,"0")}`}
+function stopTimer(){clearInterval(tInt);document.getElementById("timer").style.display="none"}
+
+/* ---------- 履歴 ---------- */
+function vHist(){
+ const dates=[...new Set(D.sets.map(s=>s.date))].sort().reverse();
+ if(!dates.length)return `<p class="sub">まだ記録がありません。</p>`;
+ return dates.slice(0,120).map(d=>{
+  const ids=[...new Set(D.sets.filter(s=>s.date===d).map(s=>s.exId))];
+  const parts=[...new Set(ids.map(i=>ex(i)?.part))].join("・");
+  return `<details class="card"><summary><b>${d}</b> <span class="sub">${esc(parts)}　${ids.length}種目</span></summary>${ids.map(i=>`<div style="margin-top:8px"><div>${esc(ex(i)?.name||"?")}</div><div class="sub">${setsOf(i,d).map(fmtSet).join(" / ")}</div></div>`).join("")}
+  <button class="sm" style="margin-top:8px" onclick="S.date='${d}';$date.value='${d}';document.querySelector('nav button[data-tab=log]').click()">この日を編集</button></details>`}).join("");
+}
+
+/* ---------- 分析 ---------- */
+function vStats(){
+ const used=D.exercises.filter(e=>D.sets.some(s=>s.exId===e.id));
+ if(!used.length)return `<p class="sub">記録がたまると、ここに推移が出ます。</p>`;
+ if(!S.statEx||!used.find(e=>e.id===S.statEx))S.statEx=used[0].id;
+ let h=`<div class="card"><select onchange="S.statEx=this.value;render()">${PARTS.map(p=>{const es=used.filter(e=>e.part===p);return es.length?`<optgroup label="${p}">${es.map(e=>`<option value="${e.id}" ${e.id===S.statEx?"selected":""}>${esc(e.name)}</option>`).join("")}</optgroup>`:""}).join("")}</select>
+ <canvas id="cv"></canvas><div class="sub">線：その日の推定1RM最高（Epley式、補助セット除く）／棒：その日のボリューム</div></div>`;
+ const rows=dailyStats(S.statEx).slice(-10).reverse();
+ h+=`<div class="card"><h2>直近の記録</h2><table><tr><th>日付</th><th>最高重量</th><th>推定1RM</th><th>ボリューム</th></tr>${rows.map(r=>`<tr><td>${r.date.slice(2)}</td><td>${f1(r.top)}</td><td>${f1(r.e1)}</td><td>${Math.round(r.vol).toLocaleString()}</td></tr>`).join("")}</table></div>`;
+ // 部位別 週ボリューム（直近8週、セット数）
+ const wk=d=>{const t=new Date(d);const day=(t.getDay()+6)%7;t.setDate(t.getDate()-day);return t.toISOString().slice(5,10)};
+ const weeks=[];const base=new Date(today());base.setDate(base.getDate()-((base.getDay()+6)%7));
+ for(let i=7;i>=0;i--){const t=new Date(base);t.setDate(t.getDate()-7*i);weeks.push(t.toISOString().slice(5,10))}
+ const cnt={};for(const s of D.sets){if(s.assist)continue;const p=ex(s.exId)?.part;if(!p)continue;const w=wk(s.date);cnt[p+w]=(cnt[p+w]||0)+1}
+ const ps=PARTS.filter(p=>weeks.some(w=>cnt[p+w]));
+ h+=`<div class="card"><h2>部位別の週セット数（直近8週）</h2><div style="overflow-x:auto"><table><tr><th>週</th>${ps.map(p=>`<th>${p}</th>`).join("")}</tr>${weeks.slice().reverse().map(w=>`<tr><td>${w}〜</td>${ps.map(p=>`<td>${cnt[p+w]||""}</td>`).join("")}</tr>`).join("")}</table></div></div>`;
+ return h;
+}
+function dailyStats(exId){
+ const by={};for(const s of D.sets){if(s.exId!==exId)continue;const r=by[s.date]||(by[s.date]={date:s.date,top:0,e1:0,vol:0});const w=load_(s);
+  r.vol+=w*s.reps;if(!s.assist){r.top=Math.max(r.top,w);r.e1=Math.max(r.e1,e1rm(w,+s.reps))}}
+ return Object.values(by).sort((a,b)=>a.date<b.date?-1:1);
+}
+function drawChart(){
+ const cv=document.getElementById("cv");if(!cv)return;
+ const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;
+ const c=cv.getContext("2d");c.scale(dpr,dpr);
+ const rows=dailyStats(S.statEx).slice(-30);if(!rows.length)return;
+ const pad={l:36,r:36,t:12,b:22},iw=W-pad.l-pad.r,ih=H-pad.t-pad.b;
+ const e1s=rows.map(r=>r.e1).filter(v=>v>0);const mn=e1s.length?Math.min(...e1s)*0.95:0,mx=e1s.length?Math.max(...e1s)*1.05:1;
+ const vmx=Math.max(...rows.map(r=>r.vol))||1;
+ const x=i=>pad.l+(rows.length===1?iw/2:i*iw/(rows.length-1));
+ c.fillStyle="#3a3a3c";const bw=Math.max(3,iw/rows.length*0.5);
+ rows.forEach((r,i)=>{const h=r.vol/vmx*ih;c.fillRect(x(i)-bw/2,pad.t+ih-h,bw,h)});
+ c.strokeStyle="#ff9f0a";c.lineWidth=2;c.beginPath();let st=false;
+ rows.forEach((r,i)=>{if(!r.e1)return;const y=pad.t+ih-(r.e1-mn)/(mx-mn||1)*ih;st?c.lineTo(x(i),y):c.moveTo(x(i),y);st=true});c.stroke();
+ c.fillStyle="#ff9f0a";rows.forEach((r,i)=>{if(!r.e1)return;const y=pad.t+ih-(r.e1-mn)/(mx-mn||1)*ih;c.beginPath();c.arc(x(i),y,3,0,7);c.fill()});
+ c.fillStyle="#8e8e93";c.font="11px sans-serif";c.textAlign="right";c.fillText(f1(mx),pad.l-4,pad.t+8);c.fillText(f1(mn),pad.l-4,pad.t+ih);
+ c.textAlign="left";c.fillText(Math.round(vmx/1000*10)/10+"t",W-pad.r+4,pad.t+8);
+ c.textAlign="center";c.fillText(rows[0].date.slice(5),x(0),H-6);if(rows.length>1)c.fillText(rows[rows.length-1].date.slice(5),x(rows.length-1),H-6);
+}
+
+/* ---------- 体重 ---------- */
+function vBody(){
+ const cur=D.body.find(b=>b.date===S.date)||{};
+ let h=`<div class="card"><h2>${S.date}</h2><div class="row"><div style="flex:1"><div class="sub">体重 kg</div><input id="bw" type="number" inputmode="decimal" step="0.1" value="${cur.weight??""}"></div>
+ <div style="flex:1"><div class="sub">ウエスト cm</div><input id="wa" type="number" inputmode="decimal" step="0.1" value="${cur.waist??""}"></div></div>
+ <button class="pri" style="width:100%;margin-top:10px" onclick="saveBody()">保存</button><div class="sub" style="margin-top:6px">体重は自重種目（チンニング等）のボリューム計算にも使います。</div></div>`;
+ const rows=D.body.slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,60);
+ if(rows.length)h+=`<div class="card"><table><tr><th>日付</th><th>体重</th><th>ウエスト</th><th></th></tr>${rows.map(r=>`<tr><td>${r.date}</td><td>${r.weight??""}</td><td>${r.waist??""}</td><td><button class="del" onclick="delBody('${r.date}')">✕</button></td></tr>`).join("")}</table></div>`;
+ return h;
+}
+function saveBody(){const w=document.getElementById("bw").value,a=document.getElementById("wa").value;
+ D.body=D.body.filter(b=>b.date!==S.date);if(w||a)D.body.push({date:S.date,weight:w?+w:null,waist:a?+a:null});save();render()}
+function delBody(d){if(confirm(d+" の記録を削除しますか？")){D.body=D.body.filter(b=>b.date!==d);save();render()}}
+
+/* ---------- 設定 ---------- */
+function vSet(){
+ let h=`<div class="card"><h2>データの書き出し・取り込み</h2>
+ <div class="sub" style="margin-bottom:8px">データはこの端末のブラウザ内だけにあります。週1回はJSONを書き出し、Dropboxに保存してください。最終書き出し：${D.lastBackup?new Date(D.lastBackup).toLocaleString("ja-JP"):"なし"}</div>
+ <div class="row" style="flex-wrap:wrap"><button class="pri" onclick="exportJSON()">JSON書き出し（完全バックアップ）</button><button onclick="exportCSV()">CSV書き出し（Excel用）</button>
+ <label style="display:inline-block"><span class="chip" style="display:inline-block;padding:10px 14px;border-radius:10px">JSON取り込み</span><input type="file" accept=".json,application/json" class="hide" onchange="importJSON(this)"></label></div></div>`;
+ h+=`<div class="card"><h2>種目を追加</h2><input id="nn" placeholder="種目名"><div class="row" style="margin-top:8px"><select id="np">${PARTS.map(p=>`<option ${p===S.part?"selected":""}>${p}</option>`).join("")}</select>
+ <label class="row" style="gap:6px;white-space:nowrap"><input type="checkbox" id="nb">自重系</label></div>
+ <div class="sub">自重系：重量欄を「加重」として扱い、体重を足してボリューム・1RMを計算します。</div><button class="pri" style="width:100%;margin-top:8px" onclick="addEx()">追加</button></div>`;
+ h+=`<div class="card"><h2>種目一覧</h2>${PARTS.map(p=>{const es=D.exercises.filter(e=>e.part===p);return es.length?`<div class="sub" style="margin-top:8px">${p}</div>${es.map(e=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span>${esc(e.name)}${e.bw?' <span class="sub">自重</span>':""}</span><span><button class="sm" onclick="renEx('${e.id}')">名前</button><button class="del" onclick="delEx('${e.id}')">✕</button></span></div>`).join("")}`:""}).join("")}</div>`;
+ h+=`<div class="card"><h2>自動休憩タイマー</h2><select onchange="this.value?localStorage.setItem('autoRest',this.value):localStorage.removeItem('autoRest')">${["","60","90","120","180"].map(v=>`<option value="${v}" ${localStorage.getItem("autoRest")===v||(!v&&!localStorage.getItem("autoRest"))?"selected":""}>${v?v+"秒（セット記録後に自動開始）":"使わない"}</option>`).join("")}</select></div>`;
+ h+=`<div class="sub" style="text-align:center">記録 ${D.sets.length}セット / ${new Set(D.sets.map(s=>s.date)).size}日</div>`;
+ return h;
+}
+function addEx(){const n=document.getElementById("nn").value.trim();if(!n)return;
+ if(D.exercises.some(e=>e.name===n)){alert("同じ名前の種目があります");return}
+ D.exercises.push({id:uid(),name:n,part:document.getElementById("np").value,bw:document.getElementById("nb").checked});save();render()}
+function renEx(id){const e=ex(id);const n=prompt("新しい名前",e.name);if(n&&n.trim()){e.name=n.trim();save();render()}}
+function delEx(id){const n=D.sets.filter(s=>s.exId===id).length;
+ if(confirm(n?`この種目には${n}セットの記録があります。記録ごと削除しますか？`:"削除しますか？")){D.exercises=D.exercises.filter(e=>e.id!==id);D.sets=D.sets.filter(s=>s.exId!==id);save();render()}}
+function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+function exportJSON(){D.lastBackup=Date.now();save();download(`kintore_backup_${today()}.json`,JSON.stringify(D,null,1),"application/json");render()}
+function exportCSV(){
+ const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+ const rows=[["date","part","exercise","bodyweight_type","kg","reps","assist","load_kg","e1rm","note"]];
+ for(const s of D.sets.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.ts-b.ts)){const e=ex(s.exId)||{};const w=load_(s);
+  rows.push([s.date,e.part,e.name,e.bw?1:0,s.kg,s.reps,s.assist?1:0,f1(w),f1(e1rm(w,+s.reps)),s.note])}
+ download(`kintore_sets_${today()}.csv`,"﻿"+rows.map(r=>r.map(q).join(",")).join("\n"),"text/csv")}
+function importJSON(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();
+ r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.exercises||!x.sets)throw 0;
+  if(confirm(`取り込むと現在のデータ（${D.sets.length}セット）を置き換えます。よろしいですか？`)){D=x;D.body=D.body||[];save();render();alert(`${D.sets.length}セットを取り込みました`)}}
+  catch(e){alert("このファイルは読み込めません")}};r.readAsText(f)}
+
+render();
+</script>
+</body>
+</html>
