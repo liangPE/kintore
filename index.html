@@ -250,7 +250,7 @@ function delBody(d){if(confirm(d+" の記録を削除しますか？")){D.body=D
 /* ---------- 設定 ---------- */
 function vSet(){
  let h=`<div class="card"><h2>データの書き出し・取り込み</h2>
- <div class="sub" style="margin-bottom:8px">データはこの端末のブラウザ内だけにあります。週1回はJSONを書き出し、Dropboxに保存してください。最終書き出し：${D.lastBackup?new Date(D.lastBackup).toLocaleString("ja-JP"):"なし"}</div>
+ <div class="sub" style="margin-bottom:8px">データはこの端末のブラウザ内だけにあります。週1回「JSON書き出し」→「ファイルに保存」→ Dropbox → 筋トレ フォルダに保存してください。最終書き出し：${D.lastBackup?new Date(D.lastBackup).toLocaleString("ja-JP"):"なし"}</div>
  <div class="row" style="flex-wrap:wrap"><button class="pri" onclick="exportJSON()">JSON書き出し（完全バックアップ）</button><button onclick="exportCSV()">CSV書き出し（Excel用）</button>
  <label style="display:inline-block"><span class="chip" style="display:inline-block;padding:10px 14px;border-radius:10px">JSON取り込み</span><input type="file" accept=".json,application/json" class="hide" onchange="importJSON(this)"></label></div></div>`;
  h+=`<div class="card"><h2>種目を追加</h2><input id="nn" placeholder="種目名"><div class="row" style="margin-top:8px"><select id="np">${PARTS.map(p=>`<option ${p===S.part?"selected":""}>${p}</option>`).join("")}</select>
@@ -267,8 +267,15 @@ function addEx(){const n=document.getElementById("nn").value.trim();if(!n)return
 function renEx(id){const e=ex(id);const n=prompt("新しい名前",e.name);if(n&&n.trim()){e.name=n.trim();save();render()}}
 function delEx(id){const n=D.sets.filter(s=>s.exId===id).length;
  if(confirm(n?`この種目には${n}セットの記録があります。記録ごと削除しますか？`:"削除しますか？")){D.exercises=D.exercises.filter(e=>e.id!==id);D.sets=D.sets.filter(s=>s.exId!==id);save();render()}}
-function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
-function exportJSON(){D.lastBackup=Date.now();save();download(`kintore_backup_${today()}.json`,JSON.stringify(D,null,1),"application/json");render()}
+async function download(name,text,type){
+ // iPhone等：共有シートを出して「ファイルに保存」→ Dropbox/筋トレ を選べるようにする
+ try{const f=new File([text],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return true}}
+ catch(e){if(e&&e.name==="AbortError")return false}
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
+async function exportJSON(){const prev=D.lastBackup;D.lastBackup=Date.now();
+ const ok=await download(`kintore_backup_${today()}.json`,JSON.stringify(D,null,1),"application/json");
+ if(ok===false)D.lastBackup=prev;save();render()}
 function exportCSV(){
  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
  const rows=[["date","part","exercise","bodyweight_type","kg","reps","assist","load_kg","e1rm","note"]];
