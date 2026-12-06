@@ -104,8 +104,16 @@ function fmtSet(s){const e=ex(s.exId);const kg=e&&e.bw?(+s.kg?`+${f1(s.kg)}kg`:"
 
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));render();scrollTo(0,0)});
 
+function unsaved(){const lb=D.lastBackup||0;return D.sets.filter(s=>s.ts>lb)}
 function backupWarn(){
  if(!D.sets.length)return "";
+ const every=D.backupEvery||1, u=unsaved();
+ if(!u.length)return "";
+ if(every===1){
+  const old=u.filter(s=>s.date<today()).length;
+  if(old)return `<div class="warn">前日までの記録 ${old}セットがまだ書き出されていません。下の「書き出す」でDropbox → 筋トレに保存してください。<button class="sm pri" style="margin-top:6px;display:block" onclick="exportJSON()">書き出す</button></div>`;
+  return "";
+ }
  const days=D.lastBackup?Math.floor((Date.now()-D.lastBackup)/864e5):null;
  if(days===null||days>=7)return `<div class="warn">${days===null?"まだ一度も書き出していません":days+"日間書き出していません"}。設定 → 書き出しでDropboxに保存してください。</div>`;
  return "";
@@ -135,7 +143,10 @@ function vLog(){
   let tot=0;
   for(const id of done){const ss=setsOf(id,S.date);const v=ss.reduce((a,s)=>a+load_(s)*s.reps,0);tot+=v;
    h+=`<div class="row" style="justify-content:space-between"><span>${esc(ex(id)?.name||"?")}</span><span class="sub">${ss.length}set / ${Math.round(v).toLocaleString()}kg</span></div>`}
-  h+=`<div class="sub" style="margin-top:6px">総ボリューム ${Math.round(tot).toLocaleString()} kg</div></div>`;
+  const u=unsaved().length;
+  h+=`<div class="sub" style="margin-top:6px">総ボリューム ${Math.round(tot).toLocaleString()} kg</div>`;
+  h+=u?`<button class="pri" style="width:100%;margin-top:10px" onclick="exportJSON()">トレーニング終了：書き出す（未保存 ${u}セット）</button>`:`<div class="sub" style="margin-top:8px;color:var(--ok)">✓ 書き出し済み</div>`;
+  h+=`</div>`;
  }
  return h;
 }
@@ -257,6 +268,7 @@ function vSet(){
  <label class="row" style="gap:6px;white-space:nowrap"><input type="checkbox" id="nb">自重系</label></div>
  <div class="sub">自重系：重量欄を「加重」として扱い、体重を足してボリューム・1RMを計算します。</div><button class="pri" style="width:100%;margin-top:8px" onclick="addEx()">追加</button></div>`;
  h+=`<div class="card"><h2>種目一覧</h2>${PARTS.map(p=>{const es=D.exercises.filter(e=>e.part===p);return es.length?`<div class="sub" style="margin-top:8px">${p}</div>${es.map(e=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0"><span>${esc(e.name)}${e.bw?' <span class="sub">自重</span>':""}</span><span><button class="sm" onclick="renEx('${e.id}')">名前</button><button class="del" onclick="delEx('${e.id}')">✕</button></span></div>`).join("")}`:""}).join("")}</div>`;
+ h+=`<div class="card"><h2>書き出しの頻度</h2><select onchange="D.backupEvery=+this.value;save();render()"><option value="1" ${(D.backupEvery||1)===1?"selected":""}>毎日（トレーニング後に書き出す）</option><option value="7" ${D.backupEvery===7?"selected":""}>週1回</option></select></div>`;
  h+=`<div class="card"><h2>自動休憩タイマー</h2><select onchange="this.value?localStorage.setItem('autoRest',this.value):localStorage.removeItem('autoRest')">${["","60","90","120","180"].map(v=>`<option value="${v}" ${localStorage.getItem("autoRest")===v||(!v&&!localStorage.getItem("autoRest"))?"selected":""}>${v?v+"秒（セット記録後に自動開始）":"使わない"}</option>`).join("")}</select></div>`;
  h+=`<div class="sub" style="text-align:center">記録 ${D.sets.length}セット / ${new Set(D.sets.map(s=>s.date)).size}日</div>`;
  return h;
